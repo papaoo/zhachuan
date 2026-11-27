@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Docker 一键启动指南 · WSL2 / Ubuntu</title>
+<meta name="description" content="WSL2 + Docker 一键启动指南 · 中间件编排 + 故障排查 9 例">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2218%22 fill=%22%23fdf6e3%22/%3E%3Ctext x=%2250%22 y=%2272%22 text-anchor=%22middle%22 font-size=%2270%22 font-family=%22serif%22 fill=%22%23cb4b16%22%3E%E2%9C%93%3C/text%3E%3C/svg%3E">
+<style>  /* ============================================
+     OpenChamber 风格 - 米色渐变 + Monospace
+     ============================================ */
+  :root {
+    /* 暖米色渐变（顶部更浅，底部更暖） */
+    --bg-top: #faf6ed;
+    --bg-bottom: #f0e8d4;
+    --bg: #f5efe0;             /* 中间过渡色 */
+    --bg-soft: #ebe2cc;        /* 注释框背景 */
+    --bg-deep: #ddd2b8;        /* hover 加深 */
+    /* 棕色文字系（不是纯黑） */
+    --text: #2d2418;           /* 主文字 - 深棕 */
+    --text-light: #6b5d4f;     /* 副文字 - 棕灰 */
+    --text-lighter: #9a8a78;   /* 弱化文字 */
+    --text-strong: #1a1410;    /* 标题 */
+    /* Brand & accent */
+    --brand: #8B5A2B;          /* 棕色 brand 词 */
+    --brand-deep: #6b4423;     /* 深棕 hover */
+    --accent: #10b981;         /* 绿色 CTA */
+    --accent-deep: #059669;    /* 绿色 hover */
+    /* 代码块（暖深棕黑） */
+    --code-bg: #1f1814;
+    --code-text: #d4c8b8;
+    --code-comment: #8a7a6a;
+    --code-keyword: #cb4b16;
+    --code-string: #10b981;
+    --code-number: #d4a017;
+    /* 边框 */
+    --border: #d4c8b0;
+    --border-deep: #b8a890;
+    /* 排版 */
+    --font-mono: 'JetBrains Mono', 'Berkeley Mono', 'Geist Mono', 'SF Mono',
+                 Consolas, 'PingFang SC', 'Microsoft YaHei', monospace;
+    --font-display: 'JetBrains Mono', 'Berkeley Mono', 'Geist Mono', 'SF Mono',
+                    Consolas, 'PingFang SC', 'Microsoft YaHei', monospace;
+    --max-w: 820px;
+    --side-w: 220px;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font-mono);
+    line-height: 1.7;
+    color: var(--text);
+    background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 50%, var(--bg-bottom) 100%);
+    background-attachment: fixed;
+    margin: 0; padding: 0;
+    font-size: 16px;
+    font-feature-settings: 'liga' 1, 'calt' 1;
+    text-wrap: pretty;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  /* === 阅读进度条 === */
+  #progress-bar {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: 0% 50%;
+    transform: scaleX(0);
+    z-index: 1000;
+    transition: transform 0.1s linear;
+    pointer-events: none;
+  }
+  /* === 顶部 nav（OpenChamber 风：左 logo + 中间 links + 右侧 CTA） === */
+  nav.toc {
+    background: rgba(245, 239, 224, 0.7);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  nav.toc .container {
+    display: flex; flex-wrap: wrap; gap: 12px 20px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  nav.toc .nav-brand {
+    font-weight: 700;
+    font-size: 1.05em;
+    color: var(--text-strong);
+    border: none;
+  }
+  nav.toc .nav-brand:hover { color: var(--brand); text-decoration: none; }
+  nav.toc .nav-links {
+    display: flex; flex-wrap: wrap; gap: 16px;
+    align-items: center;
+  }
+  nav.toc a {
+    color: var(--text-light);
+    padding: 0;
+    background: transparent;
+    border: none;
+    font-size: 0.9em;
+    transition: color 0.15s ease;
+  }
+  nav.toc a:hover {
+    color: var(--text-strong);
+    text-decoration: none;
+  }
+  nav.toc a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  nav.toc a.back-home {
+    background: transparent;
+    color: var(--accent) !important;
+    font-weight: 700;
+    border: 1.5px solid var(--accent);
+    padding: 6px 16px;
+    border-radius: 999px;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  nav.toc a.back-home:hover {
+    background: var(--accent);
+    color: #fff !important;
+  }
+  /* === Hero（OpenChamber 风：居中 + 大字 monospace） === */
+  header.hero, header.masthead {
+    background: transparent;
+    padding: 100px 0 60px;
+    border-bottom: none;
+    color: var(--text);
+    text-align: center;
+  }
+  header.hero h1, header.masthead h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.4rem, 6vw, 4.5rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    margin: 0 auto 24px;
+    color: var(--text-strong);
+    max-width: 900px;
+    text-wrap: balance;
+  }
+  header.hero h1 .brand, header.masthead h1 .brand {
+    color: var(--brand);
+  }
+  header.hero p, header.masthead p {
+    font-size: 1.05em;
+    color: var(--text-light);
+    margin: 8px auto;
+    max-width: 600px;
+    font-style: normal;
+  }
+  header.hero .kicker, header.masthead .kicker {
+    font-size: 12px;
+    color: var(--text-lighter);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+    font-weight: 600;
+  }
+  /* Hero CTA（OpenChamber 风格绿色按钮） */
+  .hero-cta {
+    display: inline-block;
+    padding: 12px 28px;
+    background: transparent;
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+    margin-top: 24px;
+    font-family: var(--font-mono);
+  }
+  .hero-cta:hover {
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    transform: translateY(-1px);
+  }
+  /* === 容器 === */
+  .container {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0 32px;
+  }
+  /* === 章节 === */
+  section.unit {
+    margin: 64px 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    scroll-margin-top: 80px;
+  }
+  section.unit h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.6em, 3vw, 2em);
+    font-weight: 700;
+    margin: 0 0 24px;
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--border-deep);
+    color: var(--text-strong);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  section.unit h2::before {
+    content: ">";
+    color: var(--brand);
+    margin-right: 12px;
+    font-weight: 700;
+    opacity: 0.85;
+  }
+  section.unit h3 {
+    font-family: var(--font-display);
+    font-size: 1.4em;
+    font-weight: 700;
+    margin: 40px 0 16px;
+    padding: 0;
+    color: var(--text-strong);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  section.unit h4 {
+    font-family: var(--font-mono);
+    font-size: 1.05em;
+    font-weight: 700;
+    margin: 28px 0 10px;
+    color: var(--text-strong);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  /* === 注释框 === */
+  .why, .analogy, .summary, .note {
+    padding: 16px 20px;
+    margin: 24px 0;
+    background: var(--bg-soft);
+    border-left: 1px solid var(--border-deep);
+    border-radius: 0;
+    color: var(--text);
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .why:hover, .analogy:hover, .summary:hover, .note:hover {
+    background: var(--bg-deep);
+  }
+  .why strong, .analogy strong, .summary strong, .note strong {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-strong);
+    font-weight: 700;
+  }
+  .pitfall {
+    padding: 16px 20px;
+    margin: 24px 0;
+    background: #f4e3d2;
+    border-left: 3px solid var(--code-keyword);
+    border-radius: 0;
+    color: var(--text);
+    transition: background 0.2s ease;
+  }
+  .pitfall:hover { background: #edd8c2; }
+  .pitfall strong {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--code-keyword);
+    font-weight: 700;
+  }
+  /* === 代码块（终端视觉） === */
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 20px 24px;
+    border-radius: 8px;
+    border: 1px solid #2d231c;
+    overflow-x: auto;
+    line-height: 1.6;
+    margin: 24px 0;
+    position: relative;
+    font-size: 0.92em;
+    box-shadow: 0 4px 12px rgba(45, 36, 24, 0.08);
+  }
+  pre::before {
+    content: "● ● ●";
+    color: var(--code-comment);
+    position: absolute;
+    top: 10px; left: 18px;
+    font-size: 0.7em;
+    letter-spacing: 4px;
+  }
+  pre > code {
+    display: block;
+    margin-top: 24px;
+    font-family: inherit;
+  }
+  pre code { font-family: inherit; }
+  /* 复制按钮 */
+  .copy-btn {
+    position: absolute;
+    top: 8px; right: 8px;
+    background: transparent;
+    color: var(--code-text);
+    border: 1px solid var(--code-comment);
+    padding: 4px 10px;
+    font-size: 0.75em;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    opacity: 0;
+    transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  }
+  pre:hover .copy-btn { opacity: 1; }
+  .copy-btn:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .copy-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    opacity: 1;
+  }
+  .copy-btn.copied {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    opacity: 1;
+  }
+  code.inline {
+    background: var(--bg-soft);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 0.9em;
+    color: var(--text-strong);
+    font-family: var(--font-mono);
+    border: 1px solid var(--border);
+  }
+  /* === 表格 === */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 24px 0;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    font-size: 0.92em;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 10px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    background: var(--bg-soft);
+    color: var(--text-strong);
+    font-weight: 700;
+    border-bottom: 2px solid var(--text-strong);
+  }
+  tr:last-child td { border-bottom: none; }
+  tr { transition: background 0.15s ease; }
+  tr:hover { background: var(--bg-soft); }
+  /* === 链接 === */
+  a {
+    color: var(--brand);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  a:hover {
+    color: var(--brand-deep);
+    text-decoration: underline;
+    border-bottom: 1px solid var(--brand-deep);
+  }
+  a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  /* === 步骤框 === */
+  .step {
+    background: rgba(255, 255, 255, 0.4);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 16px 20px;
+    margin: 16px 0;
+    position: relative;
+    color: var(--text);
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .step:hover {
+    border-left-color: var(--brand);
+    background: rgba(255, 255, 255, 0.7);
+  }
+  .step-num {
+    position: absolute;
+    top: -10px; left: 16px;
+    background: var(--accent);
+    color: #fff;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 0.85em;
+    font-family: var(--font-mono);
+  }
+  /* === Quiz === */
+  .quiz {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 18px 22px;
+    margin: 24px 0;
+    color: var(--text);
+    transition: border-color 0.2s ease;
+  }
+  .quiz:hover { border-left-color: var(--brand); }
+  .quiz-q { font-weight: 700; margin-bottom: 10px; color: var(--text-strong); }
+  .quiz-options { list-style: none; padding: 0; margin: 0; }
+  .quiz-options li {
+    padding: 6px 12px; margin: 4px 0;
+    background: rgba(255, 255, 255, 0.5);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .quiz-options li:hover {
+    background: var(--bg-soft);
+    border-color: var(--accent);
+  }
+  .quiz-options li::before { content: "○  "; color: var(--text-lighter); }
+  .quiz-options li.correct { background: #e0f5ec; border-color: var(--accent); }
+  .quiz-options li.correct::before { content: "✓  "; color: var(--accent); font-weight: 700; }
+  .quiz-options li.wrong { background: #f4e3d2; border-color: var(--code-keyword); }
+  .quiz-options li.wrong::before { content: "✗  "; color: var(--code-keyword); font-weight: 700; }
+  .quiz-answer {
+    margin-top: 12px; padding: 10px 14px;
+    background: var(--bg-soft);
+    border-left: 1px solid var(--border-deep);
+    border-radius: 4px;
+    font-size: 0.95em;
+    color: var(--text);
+  }
+  .quiz-type {
+    display: inline-block;
+    background: transparent;
+    color: var(--brand);
+    font-size: 0.72em;
+    padding: 1px 8px;
+    border: 1px solid var(--brand);
+    margin-right: 8px;
+    font-weight: 700;
+    border-radius: 3px;
+  }
+  /* === 终端代码块视觉（OpenChamber 风品牌元素） === */
+  .terminal-block {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 24px auto;
+    max-width: 640px;
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    line-height: 1.7;
+    box-shadow: 0 6px 24px rgba(45, 36, 24, 0.12);
+    border: 1px solid #2d231c;
+    position: relative;
+    overflow: hidden;
+  }
+  .terminal-block::before {
+    content: "● ● ●";
+    color: var(--code-comment);
+    position: absolute;
+    top: 8px; left: 18px;
+    font-size: 0.7em;
+    letter-spacing: 4px;
+  }
+  .terminal-block .prompt {
+    color: var(--accent);
+    margin-right: 8px;
+  }
+  .terminal-block .cmd {
+    color: var(--code-text);
+  }
+  .terminal-block .comment {
+    color: var(--code-comment);
+  }
+  .terminal-block .output {
+    color: var(--code-text);
+    opacity: 0.85;
+  }
+  /* === 侧边浮动目录 === */
+  aside.toc-side {
+    display: none;
+    position: fixed;
+    top: 100px;
+    right: 32px;
+    width: var(--side-w);
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+    padding: 16px 18px;
+    background: transparent;
+    border-left: 1px solid var(--border);
+    font-size: 0.85em;
+    z-index: 50;
+  }
+  aside.toc-side h4 {
+    font-size: 0.75em;
+    color: var(--text-lighter);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin: 0 0 10px;
+    padding: 0;
+    border: none;
+    font-weight: 700;
+  }
+  aside.toc-side ul {
+    list-style: none; padding: 0; margin: 0;
+  }
+  aside.toc-side li { margin: 4px 0; }
+  aside.toc-side a {
+    display: block;
+    padding: 3px 8px;
+    color: var(--text-light);
+    border: none;
+    font-size: 0.92em;
+    border-left: 2px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    line-height: 1.4;
+  }
+  aside.toc-side a:hover {
+    color: var(--brand);
+    border-left-color: var(--brand);
+    background: var(--bg-soft);
+    text-decoration: none;
+  }
+  aside.toc-side a.active {
+    color: var(--brand-deep);
+    border-left-color: var(--brand);
+    font-weight: 700;
+    background: var(--bg-soft);
+  }
+  /* === 回到顶部 === */
+  #back-to-top {
+    position: fixed;
+    bottom: 32px; right: 32px;
+    width: 44px; height: 44px;
+    background: var(--text-strong);
+    color: var(--bg-top);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1.4em;
+    font-family: inherit;
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 90;
+    transition: background 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 2px 12px rgba(45, 36, 24, 0.18);
+  }
+  #back-to-top:hover {
+    background: var(--brand);
+    transform: translateY(-2px);
+  }
+  #back-to-top:active { transform: translateY(0); }
+  #back-to-top:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  #back-to-top.visible { display: flex; }
+  /* === Footer === */
+  footer {
+    background: transparent;
+    color: var(--text-light);
+    padding: 60px 0 40px;
+    margin-top: 100px;
+    text-align: left;
+    border-top: 1px solid var(--border);
+  }
+  footer .footer-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 40px;
+    margin-bottom: 40px;
+  }
+  footer .footer-col h5 {
+    font-size: 0.78em;
+    color: var(--text-lighter);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+  footer .footer-col ul {
+    list-style: none; padding: 0; margin: 0;
+  }
+  footer .footer-col li {
+    margin: 6px 0;
+  }
+  footer .footer-col a {
+    color: var(--text-light);
+    font-size: 0.92em;
+    transition: color 0.15s ease;
+  }
+  footer .footer-col a:hover { color: var(--brand); }
+  footer .footer-bottom {
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.85em;
+    color: var(--text-lighter);
+  }
+  footer .footer-bottom a { color: var(--text-light); }
+  footer p { margin: 6px 0; }
+  footer a.back-home {
+    display: inline-block;
+    padding: 8px 20px;
+    background: transparent;
+    color: var(--accent) !important;
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    text-decoration: none;
+    font-weight: 700;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  footer a.back-home:hover {
+    background: var(--accent);
+    color: #fff !important;
+    text-decoration: none;
+  }
+  /* === 文件路径 === */
+  .file-path {
+    font-family: var(--font-mono);
+    background: var(--bg-soft);
+    padding: 1px 6px;
+    font-size: 0.92em;
+    color: var(--text-strong);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+  }
+  /* === 资源列表（入口页用） === */
+  .resources { list-style: none; padding: 0; margin: 0; }
+  .resources li {
+    padding: 20px 0;
+    border-bottom: 1px solid var(--border);
+    transition: padding 0.2s ease;
+  }
+  .resources li:last-child { border-bottom: none; }
+  .resources li:hover { padding-left: 8px; }
+  .resources a {
+    color: var(--text-strong);
+    text-decoration: none;
+    display: block;
+    border-bottom: none;
+  }
+  .resources a:hover { color: var(--brand); }
+  .resources .title {
+    font-size: 1.2em;
+    font-weight: 700;
+    margin-bottom: 4px;
+    color: var(--text-strong);
+    font-family: var(--font-display);
+  }
+  .resources .desc {
+    color: var(--text-light);
+    font-size: 0.95em;
+    line-height: 1.6;
+  }
+  .resources .meta {
+    color: var(--text-lighter);
+    font-size: 0.82em;
+    margin-top: 6px;
+  }
+  /* === 响应式 === */
+  @media (min-width: 1280px) {
+    aside.toc-side { display: block; }
+  }
+  @media (max-width: 1279px) {
+    aside.toc-side { display: none !important; }
+  }
+  @media (max-width: 720px) {
+    body { font-size: 15px; }
+    .container { padding: 0 20px; }
+    section.unit h2 { font-size: 1.4em; }
+    section.unit h3 { font-size: 1.2em; }
+    header.hero, header.masthead { padding: 60px 0 40px; }
+    header.hero h1, header.masthead h1 { font-size: 2rem; }
+    #back-to-top { bottom: 20px; right: 20px; width: 40px; height: 40px; }
+    pre { font-size: 0.82em; padding: 16px 18px; }
+    footer .footer-grid { grid-template-columns: 1fr 1fr; }
+  }
+  /* === 打印样式 === */
+  @media print {
+    body {
+      background: #fff !important;
+      color: #000 !important;
+      font-size: 12pt;
+      line-height: 1.5;
+    }
+    nav.toc, aside.toc-side, #back-to-top, #progress-bar,
+    .copy-btn, .terminal-block::before, footer a.back-home {
+      display: none !important;
+    }
+    section.unit { page-break-inside: avoid; }
+    section.unit h2 {
+      page-break-before: auto;
+      page-break-after: avoid;
+      border-bottom: 2px solid #000;
+    }
+    section.unit h3 { page-break-after: avoid; color: #000; }
+    pre {
+      background: #f5f5f5 !important;
+      color: #000 !important;
+      border: 1px solid #000 !important;
+      box-shadow: none !important;
+      page-break-inside: avoid;
+    }
+    pre code, code.inline { color: #000 !important; }
+    a { color: #000; text-decoration: underline; }
+    a[href^="http"]::after {
+      content: " (" attr(href) ")";
+      font-size: 0.85em;
+      color: #555;
+    }
+    .why, .analogy, .summary, .note, .pitfall {
+      background: #f9f9f9 !important;
+      border-left: 1px solid #000 !important;
+      page-break-inside: avoid;
+    }
+  }
+  /* === 无障碍：减少动效 === */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* ============================================
+     左侧可收起 Sidebar（OpenChamber 风）
+     ============================================ */
+  body { transition: margin-left 0.25s ease; }
+  body[data-sidebar="expanded"] { margin-left: 240px; }
+  body[data-sidebar="collapsed"] { margin-left: 60px; }
+  body[data-sidebar="hidden"] { margin-left: 0; }
+
+  aside.sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: 240px;
+    background: rgba(245, 239, 224, 0.92);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 24px 0 32px;
+    transition: width 0.25s ease, transform 0.25s ease;
+    z-index: 200;
+    scrollbar-width: thin;
+  }
+  aside.sidebar::-webkit-scrollbar { width: 6px; }
+  aside.sidebar::-webkit-scrollbar-track { background: transparent; }
+  aside.sidebar::-webkit-scrollbar-thumb {
+    background: var(--border-deep);
+    border-radius: 3px;
+  }
+  /* 收起状态 */
+  body[data-sidebar="collapsed"] aside.sidebar {
+    width: 60px;
+  }
+  body[data-sidebar="collapsed"] aside.sidebar .sidebar-text,
+  body[data-sidebar="collapsed"] aside.sidebar .sidebar-section-title,
+  body[data-sidebar="collapsed"] aside.sidebar .sidebar-brand-text,
+  body[data-sidebar="collapsed"] aside.sidebar .sidebar-footer {
+    display: none;
+  }
+  body[data-sidebar="collapsed"] aside.sidebar .sidebar-link {
+    justify-content: center;
+    padding: 8px;
+  }
+  body[data-sidebar="collapsed"] aside.sidebar .sidebar-icon {
+    margin-right: 0;
+  }
+
+  /* Sidebar 内部样式 */
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    padding: 0 20px 20px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-strong);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.1em;
+    text-decoration: none;
+  }
+  .sidebar-brand:hover { color: var(--brand); text-decoration: none; }
+  .sidebar-brand .sidebar-icon {
+    font-size: 1.3em;
+    margin-right: 10px;
+  }
+  .sidebar-section {
+    margin-bottom: 16px;
+  }
+  .sidebar-section-title {
+    padding: 0 20px 8px;
+    font-size: 0.72em;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text-lighter);
+    font-weight: 700;
+  }
+  .sidebar-section ul {
+    list-style: none; padding: 0; margin: 0;
+  }
+  .sidebar-link {
+    display: flex;
+    align-items: center;
+    padding: 7px 20px;
+    color: var(--text-light);
+    text-decoration: none;
+    border: none;
+    font-size: 0.9em;
+    line-height: 1.4;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .sidebar-link:hover {
+    background: var(--bg-soft);
+    color: var(--text-strong);
+    text-decoration: none;
+    border: none;
+  }
+  .sidebar-link.active {
+    background: var(--bg-soft);
+    color: var(--brand);
+    font-weight: 700;
+    border-left: 3px solid var(--brand);
+    padding-left: 17px;
+  }
+  .sidebar-link .sidebar-icon {
+    margin-right: 10px;
+    font-size: 1em;
+    width: 20px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .sidebar-link .sidebar-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sidebar-footer {
+    padding: 16px 20px 0;
+    margin-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 0.78em;
+    color: var(--text-lighter);
+    line-height: 1.5;
+  }
+  .sidebar-footer a {
+    color: var(--text-light);
+    text-decoration: none;
+  }
+  .sidebar-footer a:hover { color: var(--brand); }
+
+  /* 收起/展开按钮（桌面端） */
+  .sidebar-toggle {
+    position: fixed;
+    bottom: 24px; left: 196px;
+    width: 36px; height: 36px;
+    background: var(--text-strong);
+    color: var(--bg-top);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1.1em;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 201;
+    transition: left 0.25s ease, background 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 2px 8px rgba(45, 36, 24, 0.15);
+  }
+  body[data-sidebar="collapsed"] .sidebar-toggle { left: 16px; }
+  .sidebar-toggle:hover {
+    background: var(--brand);
+    transform: scale(1.08);
+  }
+  .sidebar-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* 移动端汉堡按钮 */
+  .sidebar-toggle-mobile {
+    position: fixed;
+    top: 14px; left: 14px;
+    width: 40px; height: 40px;
+    background: var(--text-strong);
+    color: var(--bg-top);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1.3em;
+    font-family: inherit;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 250;
+    transition: background 0.2s ease;
+    box-shadow: 0 2px 8px rgba(45, 36, 24, 0.18);
+  }
+  .sidebar-toggle-mobile:hover {
+    background: var(--brand);
+  }
+  .sidebar-toggle-mobile:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* 移动端遮罩 */
+  .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(45, 36, 24, 0.5);
+    backdrop-filter: blur(2px);
+    z-index: 199;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  body[data-sidebar="hidden"] .sidebar-backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+  body[data-sidebar="expanded-mobile"] .sidebar-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* === 响应式 === */
+  @media (min-width: 1280px) {
+    /* 桌面端：expanded 默认 */
+    body:not([data-sidebar]) { margin-left: 240px; }
+    body[data-sidebar="hidden"] aside.sidebar { transform: translateX(0); }
+  }
+  @media (max-width: 1279px) and (min-width: 768px) {
+    /* 平板端：collapsed 默认 */
+    body[data-sidebar="expanded"] { margin-left: 60px; }
+    aside.sidebar { width: 60px; }
+    aside.sidebar .sidebar-text,
+    aside.sidebar .sidebar-section-title,
+    aside.sidebar .sidebar-brand-text,
+    aside.sidebar .sidebar-footer { display: none; }
+    aside.sidebar .sidebar-link { justify-content: center; padding: 8px; }
+    aside.sidebar .sidebar-icon { margin-right: 0; }
+    .sidebar-toggle { left: 16px; }
+  }
+  @media (max-width: 767px) {
+    /* 移动端：drawer 模式 */
+    body[data-sidebar="expanded"],
+    body[data-sidebar="collapsed"],
+    body[data-sidebar="hidden"] { margin-left: 0; }
+    aside.sidebar {
+      transform: translateX(-100%);
+      width: 280px !important;
+    }
+    body[data-sidebar="expanded-mobile"] aside.sidebar {
+      transform: translateX(0);
+    }
+    body[data-sidebar="expanded-mobile"] { margin-left: 0; }
+    .sidebar-toggle-mobile { display: flex; }
+    .sidebar-toggle { display: none; }
+    /* 移动端把容器调宽 */
+    .container { padding: 0 18px; }
+    section.unit h1, header.hero h1 { font-size: 1.85rem !important; }
+    section.unit h2 { font-size: 1.35em !important; }
+    section.unit h3 { font-size: 1.15em !important; }
+    /* 移动端让 pre 可滚动 */
+    pre { font-size: 0.78em !important; padding: 14px 16px !important; }
+    /* 移动端 footer 4 列 → 2 列 */
+    footer .footer-grid { grid-template-columns: 1fr 1fr !important; }
+    header.hero, header.masthead { padding: 80px 0 40px !important; }
+  }
+  @media (max-width: 480px) {
+    footer .footer-grid { grid-template-columns: 1fr !important; }
+    .terminal-block { font-size: 0.78em !important; padding: 14px 16px !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="container">
+    <h1>🐳 Docker 一键启动指南</h1>
+    <p>WSL2 / Ubuntu · Docker Desktop · 容器编排实战</p>
+    <p>本指南教你：<b>WSL2 装 Docker → 一键拉起中间件 → 跑通后端</b></p>
+    <a href="../" class="back-link">← 返回学习中心</a>
+  </div>
+</header>
+
+<aside class="sidebar" id="sidebar">
+  <a href="../" class="sidebar-brand">
+    <span class="sidebar-icon">📚</span>
+    <span class="sidebar-brand-text">学习中心</span>
+  </a>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-title">其他教程</div>
+    <ul>
+      <li><a href="diancan-system-tutorial.html" class="sidebar-link">
+        <span class="sidebar-icon">📖</span>
+        <span class="sidebar-text">主教程</span>
+      </a></li>
+      <li><a href="code-exercises.html" class="sidebar-link">
+        <span class="sidebar-icon">📝</span>
+        <span class="sidebar-text">代码练习册</span>
+      </a></li>
+      <li><a href="https://github.com/meisijiya/DIANCAN-SYSTEM" target="_blank" class="sidebar-link">
+        <span class="sidebar-icon">⭐</span>
+        <span class="sidebar-text">GitHub 仓库</span>
+      </a></li>
+    </ul>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-title">部署步骤</div>
+    <ul>
+      <li><a href="#step-0" class="sidebar-link">
+        <span class="sidebar-icon">0</span>
+        <span class="sidebar-text">装 Docker</span>
+      </a></li>
+      <li><a href="#step-1" class="sidebar-link">
+        <span class="sidebar-icon">1</span>
+        <span class="sidebar-text">启动中间件</span>
+      </a></li>
+      <li><a href="#step-15" class="sidebar-link">
+        <span class="sidebar-icon">1.5</span>
+        <span class="sidebar-text">启动后端（WSL2）</span>
+      </a></li>
+      <li><a href="#step-2" class="sidebar-link">
+        <span class="sidebar-icon">2</span>
+        <span class="sidebar-text">启动后端（命令行）</span>
+      </a></li>
+      <li><a href="#step-3" class="sidebar-link">
+        <span class="sidebar-icon">3</span>
+        <span class="sidebar-text">管理端+小程序</span>
+      </a></li>
+      <li><a href="#commands" class="sidebar-link">
+        <span class="sidebar-icon">⌨</span>
+        <span class="sidebar-text">常用命令</span>
+      </a></li>
+      <li><a href="#troubleshoot" class="sidebar-link">
+        <span class="sidebar-icon">🔍</span>
+        <span class="sidebar-text">故障排查</span>
+      </a></li>
+    </ul>
+  </div>
+
+  <div class="sidebar-footer">
+    <span class="sidebar-text">© 2026 diancan-system</span><br>
+    <span class="sidebar-text">MIT License</span>
+  </div>
+</aside>
+
+<main class="container">
+
+<!-- ============ 你将学到什么 ============ -->
+<section class="unit" id="intro">
+<h2>📚 你将学到什么</h2>
+<ol>
+  <li>WSL2 上装 Docker Desktop 的两种方式</li>
+  <li>理解 Docker Compose 的"一键启动"原理</li>
+  <li>学会 docker 命令的最小集合</li>
+  <li>排查容器启动失败的常见问题</li>
+</ol>
+</section>
+
+<!-- ============ 步骤 0 ============ -->
+<section class="unit" id="step-0">
+<h2>🪜 步骤 0 · WSL2 装 Docker</h2>
+
+<h3>方案 A · Docker Desktop（最省心，强烈推荐）</h3>
+<div class="analogy">
+<strong>💡 适用场景</strong>
+Windows 用户首选，Docker Desktop for Windows 自带 WSL2 集成。
+</div>
+
+<pre><code class="language-powershell"># Windows PowerShell（管理员）
+# 1. 开启 WSL2 功能
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+
+# 2. 重启电脑
+
+# 3. 设置 WSL2 为默认版本
+wsl --set-default-version 2
+
+# 4. 安装 Ubuntu 24.04（如果还没装）
+# Microsoft Store 搜索 Ubuntu 24.04 安装
+
+# 5. 下载 Docker Desktop
+# https://www.docker.com/products/docker-desktop/
+# 安装时勾选 "Use WSL 2 based engine"
+
+# 6. 启动 Docker Desktop，等右下角图标变绿
+
+# 7. 验证
+wsl
+docker --version
+docker run hello-world</code></pre>
+
+<h3>方案 B · 直接在 WSL2 里装 docker-ce（进阶用户）</h3>
+
+<pre><code class="language-bash"># Ubuntu 24.04 (WSL2) 内执行
+sudo apt update
+sudo apt install -y ca-certificates curl gnupg
+
+# 添加 Docker 官方 GPG key
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+# 添加仓库
+echo \
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
+  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# 允许当前用户免 sudo 用 docker
+sudo usermod -aG docker $USER
+newgrp docker
+
+# 验证
+docker --version
+docker run hello-world</code></pre>
+
+<div class="pitfall">
+<strong>⚠️ WSL2 内 docker-ce 启动 daemon 需要</strong>
+<code class="inline">sudo service docker start</code> 或在 <code class="inline">/etc/wsl.conf</code> 加 <code class="inline">[boot] command="service docker start"</code>。
+</div>
+</section>
+
+<!-- ============ 步骤 1 ============ -->
+<section class="unit" id="step-1">
+<h2>🪜 步骤 1 · 启动中间件</h2>
+
+<div class="step"><span class="step-num">1</span><b>进入项目根</b>
+<pre><code class="language-bash">cd /home/ljh2923/opencode-project/diancan-system
+bash scripts/docker-up.sh</code></pre>
+</div>
+
+<h3>📤 输出示例</h3>
+<pre><code class="language-bash">[INFO] 检查 Docker 环境...
+[INFO] 使用命令: docker compose
+[INFO] 预处理 SQL 文件（库名修正）...
+✅ 已生成 .docker/initdb/01-init.sql（库名：digital_ordering_system → diancan-system）
+[INFO] 启动中间件容器（首次启动约 60~90 秒）...
+[+] Running 6/6
+ ✔ Network diancan-system_default       Created
+ ✔ Container diancan-mysql              Started
+ ✔ Container diancan-redis              Started
+ ✔ Container diancan-rocketmq-namesrv   Started
+ ✔ Container diancan-rocketmq-broker    Started
+ ✔ Container diancan-minio              Started
+[INFO] 等待 MySQL 就绪...
+✅ MySQL 就绪，diancan-system 库共 102 张表</code></pre>
+
+<div class="summary">
+<strong>📌 服务地址</strong>
+<ul>
+  <li>MySQL: <code class="inline">localhost:3307</code> (root / 123456，库: diancan-system)</li>
+  <li>Redis: <code class="inline">localhost:6379</code> (密码: 123456)</li>
+  <li>RocketMQ: <code class="inline">localhost:9876</code></li>
+  <li>MinIO API: <code class="inline">http://localhost:9000</code></li>
+  <li>MinIO Web: <code class="inline">http://localhost:9001</code></li>
+</ul>
+</div>
+</section>
+
+<!-- ============ 步骤 1.5 ============ -->
+<section class="unit" id="step-15">
+<h2>🪜 步骤 1.5 · 启动后端（WSL2 Ubuntu）</h2>
+
+<div class="analogy">
+<strong>💡 为什么需要专门的脚本？</strong>
+<ul>
+  <li>WSL2 的 <code class="inline">localhost:3306</code> 通过 Docker Desktop 转发表可能被 Windows 主机的 MySQL 占用</li>
+  <li>本项目 docker 容器的 MySQL 改用 3307 端口</li>
+  <li>脚本用 <code class="inline">SPRING_DATASOURCE_URL</code> 环境变量覆盖默认配置</li>
+</ul>
+</div>
+
+<pre><code class="language-bash">cd /home/ljh2923/opencode-project/diancan-system
+bash scripts/start-backend.sh</code></pre>
+
+<div class="note">
+<strong>📌 如果用 VSCode Spring Boot Dashboard 启动</strong>
+直接启动就行，<code class="inline">application-dev.yml</code> 已经写死了 <code class="inline">localhost:3307</code>（不用环境变量）。
+</div>
+
+<p>打开浏览器：<code class="inline">http://localhost:8080/api/doc.html</code>（Knife4j 接口文档）</p>
+</section>
+
+<!-- ============ 步骤 2 ============ -->
+<section class="unit" id="step-2">
+<h2>🪜 步骤 2 · 启动后端（命令行方式）</h2>
+
+<pre><code class="language-bash">cd diancan-admin
+mvn spring-boot:run</code></pre>
+
+<p>打开浏览器：<code class="inline">http://localhost:8080/api/doc.html</code>（Knife4j 接口文档）</p>
+</section>
+
+<!-- ============ 步骤 3 ============ -->
+<section class="unit" id="step-3">
+<h2>🪜 步骤 3 · 启动管理端 + 小程序</h2>
+
+<pre><code class="language-bash"># 另开终端
+cd diancan-admin-web
+pnpm install
+pnpm dev
+# → http://localhost:9527
+# → 登录：admin / 123456</code></pre>
+
+<p>小程序用微信开发者工具导入 <code class="inline">diancan-miniapp/</code>。</p>
+
+<p>启动后端后，到 Swagger UI 调一下 <code class="inline">/api/admin/dish/list</code>，看到返回数据说明三端链路通了。</p>
+</section>
+
+<!-- ============ 常用命令 ============ -->
+<section class="unit" id="commands">
+<h2>🔧 常用 Docker 命令（最小集合）</h2>
+
+<pre><code class="language-bash"># 查看运行中的容器
+docker ps
+
+# 查看所有容器（包括已停止）
+docker ps -a
+
+# 查看某个容器日志
+docker logs -f diancan-mysql       # Ctrl+C 退出
+bash scripts/docker-logs.sh mysql  # 等价命令
+
+# 进入容器内部
+docker exec -it diancan-mysql bash
+docker exec -it diancan-mysql mysql -uroot -p123456    # 直接进 MySQL CLI
+
+# 停止 / 启动容器
+docker stop diancan-mysql
+docker start diancan-mysql
+
+# 重启某个服务
+docker compose restart mysql
+
+# 查看资源占用
+docker stats
+
+# 清理无用镜像（慎用）
+docker system prune</code></pre>
+
+<div class="note">
+<strong>💡 完整 Docker 命令手册</strong>
+看主教程的 <a href="diancan-system-tutorial.html#U11">U11 · Docker 命令详解</a>，覆盖了 7 大类命令。
+</div>
+</section>
+
+<!-- ============ 故障排查 ============ -->
+<section class="unit" id="troubleshoot">
+<h2>🔍 故障排查（9 个常见问题）</h2>
+
+<h3 id="t-1">1. <code class="inline">docker compose</code> 命令找不到</h3>
+<p><b>原因</b>：Docker Desktop 没装 compose v2，或 docker-compose-plugin 没装。</p>
+<p><b>解决</b>：</p>
+<ul>
+  <li>Docker Desktop 用户：升级到最新版本</li>
+  <li>docker-ce 用户：<code class="inline">sudo apt install docker-compose-plugin</code></li>
+</ul>
+
+<h3 id="t-2">2. 端口被占用</h3>
+<pre><code class="language-bash"># 看谁占了 3306
+sudo lsof -i :3306
+# 或
+sudo ss -tlnp | grep 3306</code></pre>
+<p><b>解决</b>：停掉旧 MySQL 服务或修改 <code class="inline">.env</code> 里 <code class="inline">MYSQL_PORT=3307</code>。</p>
+
+<h3 id="t-3">3. MySQL 容器一直 restarting</h3>
+<pre><code class="language-bash">docker logs diancan-mysql | tail -50</code></pre>
+<p>常见原因：</p>
+<ul>
+  <li>数据卷冲突：先 <code class="inline">bash scripts/docker-reset.sh</code> 清掉</li>
+  <li>内存不够：MySQL 至少需要 512MB，WSL2 默认 4GB 内存通常够</li>
+</ul>
+
+<h3 id="t-4">4. RocketMQ broker 起不来</h3>
+<pre><code class="language-bash">docker logs diancan-rocketmq-broker | tail -30</code></pre>
+<p>常见原因：</p>
+<ul>
+  <li>namesrv 没就绪就启动了 broker：等待 30 秒自动恢复</li>
+  <li>broker.conf 配置错：检查 <code class="inline">scripts/rocketmq/broker.conf</code> 路径</li>
+</ul>
+
+<h3 id="t-5">5. SQL 没自动导入</h3>
+<p><b>原因</b>：数据卷已存在但 SQL 没跑过（MySQL 只在 volume 首次创建时跑 init 脚本）。</p>
+<p><b>解决</b>：</p>
+<pre><code class="language-bash">bash scripts/docker-reset.sh   # 删掉数据卷
+bash scripts/docker-up.sh       # 重新跑</code></pre>
+
+<h3 id="t-6">6. 镜像拉取 429 Too Many Requests</h3>
+<div class="pitfall">
+<strong>症状</strong>
+<pre><code>Error response from daemon: unknown: failed to resolve reference "..."
+unexpected status from GET request to ... 429 Too Many Requests</code></pre>
+</div>
+<p><b>原因</b>：Docker 配置的镜像加速器对特定 tag 触发限流（常见于第三方镜像代理）。</p>
+<p><b>解决</b>：</p>
+<ol>
+  <li><b>重试一次</b>——429 通常是临时限流，等 30 秒再跑
+    <pre><code class="language-bash">bash scripts/docker-up.sh</code></pre>
+  </li>
+  <li><b>检查镜像加速器配置</b>——<code class="inline">docker info | grep -A 5 "Registry Mirrors"</code></li>
+  <li><b>改用官方 Docker Hub</b>——临时禁用加速器：
+    <pre><code class="language-bash"># 编辑 /etc/docker/daemon.json（需要 sudo）
+sudo nano /etc/docker/daemon.json
+# 把 registry-mirrors 改成空数组 []，然后 sudo systemctl restart docker</code></pre>
+  </li>
+  <li><b>本项目已规避</b>——<code class="inline">minio/mc</code> 是第三方工具已被移除，bucket 由后端自动创建</li>
+</ol>
+
+<h3 id="t-7">7. 后端连不上中间件</h3>
+<p><b>症状</b>：Spring Boot 启动报 <code class="inline">Unknown database 'diancan-system'</code>，但 <code class="inline">docker exec diancan-mysql mysql</code> 看库是存在的。</p>
+<p><b>根因</b>：本机（WSL2 / Windows）有另一个 MySQL 占用了 3306 端口，Docker Desktop 把容器端口 publish 到 3306 失败。你的应用连到的不是 docker 里的 MySQL，而是本机的"野 MySQL"。</p>
+<p><b>解决</b>：</p>
+<ol>
+  <li>改 <code class="inline">.env</code> 把 MYSQL_PORT 改成空闲端口（3307 / 3308 / 13306 等）</li>
+  <li>跑 <code class="inline">docker compose up -d mysql</code> 让容器用新端口</li>
+  <li>用 <code class="inline">bash scripts/start-backend.sh</code> 启动后端</li>
+</ol>
+<div class="note">
+<strong>📌 原理图</strong>
+<pre>[WSL2 Ubuntu] 应用 localhost:3307  → Docker Desktop NAT  → [容器 mysql 3306]  ✅
+[WSL2 Ubuntu] 应用 localhost:3306  → Windows 主机 MySQL 8.0.40（不是你 docker 那个） ❌</pre>
+</div>
+
+<h3 id="t-8">8. Windows 主机有 MySQL / Redis 占用了端口</h3>
+<p><b>检查清单</b>：</p>
+<ul style="list-style: none; padding-left: 0;">
+  <li>☐ 容器都 running：<code class="inline">docker ps</code></li>
+  <li>☐ 后端 <code class="inline">application-dev.yml</code> 用的是 <code class="inline">localhost:3307</code>（容器和宿主机共享 localhost）</li>
+  <li>☐ MySQL 密码是 <code class="inline">123456</code>（和 <code class="inline">.env</code> 里一致）</li>
+</ul>
+
+<h3 id="t-9">9. RocketMQ broker 启动崩溃（5.x 版本 bug）</h3>
+<div class="pitfall">
+<strong>症状</strong>：<code class="inline">diancan-rocketmq-broker</code> 一直 <code class="inline">Restarting (255)</code>，日志里有 <code class="inline">java.lang.NullPointerException at ScheduleMessageService.configFilePath</code>。
+</div>
+<p><b>根因</b>：RocketMQ 5.x 在 <code class="inline">apache/rocketmq:5.x</code> 镜像启动时 <code class="inline">ScheduleMessageService.configFilePath</code> 触发 NPE。</p>
+<p><b>解决</b>：用 4.9.7，并在 <code class="inline">docker-compose.yml</code> 用绝对路径启动：</p>
+<pre><code class="language-yaml">rocketmq-broker:
+  image: apache/rocketmq:4.9.7
+  command: >
+    /home/rocketmq/rocketmq-4.9.7/bin/mqbroker
+      -n rocketmq-namesrv:9876
+  volumes:
+    - ./scripts/rocketmq/broker.conf:/home/rocketmq/rocketmq-4.9.7/conf/broker.conf:ro</code></pre>
+<p>注意：4.9.7 镜像的 mqbroker 不在 PATH，必须用绝对路径。</p>
+</section>
+
+<!-- ============ 文件位置 + 学习路径 ============ -->
+<section class="unit" id="files">
+<h2>📂 文件位置</h2>
+<table>
+<tr><th>文件</th><th>说明</th></tr>
+<tr><td><code class="inline">docker-compose.yml</code></td><td>中间件编排（A 方案：仅中间件）</td></tr>
+<tr><td><code class="inline">.env.docker.example</code></td><td>环境变量模板（复制为 <code class="inline">.env</code> 后修改）</td></tr>
+<tr><td><code class="inline">.docker/initdb/01-init.sql</code></td><td>自动生成，库名已修正</td></tr>
+<tr><td><code class="inline">scripts/docker-up.sh</code></td><td>一键启动</td></tr>
+<tr><td><code class="inline">scripts/docker-down.sh</code></td><td>停止（保留数据）</td></tr>
+<tr><td><code class="inline">scripts/docker-reset.sh</code></td><td>重置（删数据）</td></tr>
+<tr><td><code class="inline">scripts/docker-logs.sh</code></td><td>日志查看</td></tr>
+<tr><td><code class="inline">scripts/start-backend.sh</code></td><td>后端启动（带环境变量）</td></tr>
+<tr><td><code class="inline">scripts/rocketmq/broker.conf</code></td><td>RocketMQ broker 配置</td></tr>
+</table>
+</section>
+
+<section class="unit" id="path">
+<h2>🎯 学习路径建议</h2>
+<p>配合主教程 <a href="diancan-system-tutorial.html">diancan-system-tutorial.html</a>：</p>
+<ol>
+  <li>✅ <b>已完成</b> U2 后端骨架的环境准备</li>
+  <li>→ <b>继续</b> U3 管理端启动</li>
+  <li>→ <b>继续</b> U5 订单状态机调试（用 Swagger 调真实接口）</li>
+</ol>
+</section>
+
+</main>
+
+<footer>
+<div class="container">
+<p><a href="../" class="back-home">🏠 返回学习中心</a></p>
+<p>🐳 Docker 一键启动指南 · WSL2 / Ubuntu</p>
+<p>配套学习：<a href="diancan-system-tutorial.html" style="color: white;">主教程</a> · <a href="code-exercises.html" style="color: white;">代码练习册</a></p>
+<p>部署于 GitHub Pages · 仓库 MIT</p>
+</div>
+</footer>
+
+
+
+
+<!-- 桌面端收起/展开按钮 -->
+<button class="sidebar-toggle" aria-label="收起/展开侧边栏" title="收起侧边栏">«</button>
+
+<!-- 移动端汉堡按钮 -->
+<button class="sidebar-toggle-mobile" aria-label="打开菜单">☰</button>
+
+<!-- 移动端遮罩 -->
+<div class="sidebar-backdrop"></div>
+
+<script>
+
+  // ============ Sidebar 收起/展开逻辑 ============
+  (function() {
+    const STORAGE_KEY = 'diancan-sidebar-state';
+    const body = document.body;
+    const sidebar = document.querySelector('aside.sidebar');
+    if (!sidebar) return;
+
+    // 响应式判断
+    function getAutoState() {
+      if (window.innerWidth < 768) return 'hidden';
+      if (window.innerWidth < 1280) return 'collapsed';
+      return 'expanded';
+    }
+
+    // 应用状态
+    function applyState(state, skipStorage) {
+      body.setAttribute('data-sidebar', state);
+      // 同步更新按钮文字（桌面端 toggle）
+      const btn = document.querySelector('.sidebar-toggle');
+      if (btn) {
+        if (state === 'collapsed') {
+          btn.textContent = '»';
+          btn.title = '展开侧边栏';
+        } else if (state === 'expanded' || state === 'expanded-mobile') {
+          btn.textContent = '«';
+          btn.title = '收起侧边栏';
+        }
+      }
+      if (!skipStorage && state !== 'hidden' && state !== 'expanded-mobile') {
+        try { localStorage.setItem(STORAGE_KEY, state); } catch(e) {}
+      }
+    }
+
+    // 初始化
+    const stored = (() => { try { return localStorage.getItem(STORAGE_KEY); } catch(e) { return null; } })();
+    const auto = getAutoState();
+    // 用户手动设置优先，否则按响应式默认
+    if (stored && (stored === 'expanded' || stored === 'collapsed')) {
+      // 桌面/平板尊重手动，平板/桌面边界自动响应
+      if ((stored === 'expanded' && window.innerWidth >= 1280) ||
+          (stored === 'collapsed' && window.innerWidth >= 768)) {
+        applyState(stored);
+      } else {
+        applyState(auto);
+      }
+    } else {
+      applyState(auto);
+    }
+
+    // 桌面端收起/展开按钮
+    const toggleBtn = document.querySelector('.sidebar-toggle');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        const current = body.getAttribute('data-sidebar');
+        const next = (current === 'collapsed') ? 'expanded' : 'collapsed';
+        applyState(next);
+      });
+    }
+
+    // 移动端汉堡按钮
+    const mobileBtn = document.querySelector('.sidebar-toggle-mobile');
+    const backdrop = document.querySelector('.sidebar-backdrop');
+    if (mobileBtn) {
+      mobileBtn.addEventListener('click', () => {
+        const current = body.getAttribute('data-sidebar');
+        applyState(current === 'expanded-mobile' ? 'hidden' : 'expanded-mobile');
+      });
+    }
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        applyState('hidden');
+      });
+    }
+
+    // 响应窗口大小变化
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const current = body.getAttribute('data-sidebar');
+        // 只在自动模式时跟随窗口
+        if (current === 'hidden' || current === 'expanded-mobile') return;
+        // 桌面/平板才允许 expanded/collapsed 切换
+        const newAuto = getAutoState();
+        if (newAuto !== 'hidden') {
+          const stored = (() => { try { return localStorage.getItem(STORAGE_KEY); } catch(e) { return null; } })();
+          if (!stored) applyState(newAuto);
+        }
+      }, 150);
+    });
+
+    // 当前章节高亮（scroll-spy）
+    const links = sidebar.querySelectorAll('.sidebar-link[href^="#"]');
+    if (links.length > 0) {
+      const targets = Array.from(links).map(a => {
+        const id = a.getAttribute('href').replace('#', '');
+        return { link: a, el: document.getElementById(id) };
+      }).filter(t => t.el);
+
+      function updateActive() {
+        const y = window.scrollY + 120;
+        let activeIdx = -1;
+        for (let i = 0; i < targets.length; i++) {
+          if (targets[i].el.offsetTop <= y) activeIdx = i;
+        }
+        links.forEach(a => a.classList.remove('active'));
+        if (activeIdx >= 0) targets[activeIdx].link.classList.add('active');
+      }
+      window.addEventListener('scroll', () => {
+        if (!updateActive.ticking) {
+          requestAnimationFrame(() => {
+            updateActive();
+            updateActive.ticking = false;
+          });
+          updateActive.ticking = true;
+        }
+      }, { passive: true });
+      updateActive();
+    }
+  })();
+
+</script>
+</body>
+</html>

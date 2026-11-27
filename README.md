@@ -450,8 +450,8 @@ pnpm dev
 ### 5. 启动小程序端
 
 - 使用微信开发者工具导入 `diancan-miniapp`
-- 开发者工具调试默认走 `http://127.0.0.1:8080`
-- 真机联调时，将 `diancan-miniapp/config/env.js` 中的 `REAL_DEVICE_API_HOST` 改成你本机的局域网地址
+- 开发者工具调试默认走 `http://127.0.0.1:18942`，本机服务端口需与此一致。
+- 开发版真机调试服务地址使用 `diancan.localPreviewApiHost` 设置。
 - 编译运行
 
 ### 6. 验证访问
@@ -486,20 +486,7 @@ SQL 文件位于：
 db/diancan-system.sql
 ```
 
-需要注意：
-
-- `application-dev.yml` 中开发库名写的是 `diancan-system`
-- SQL 文件头部导出源库名显示的是 `digital_ordering_system`
-
-也就是说，当前仓库里数据库命名存在不一致。
-
-建议你本地统一成一个名字后再启动，避免导入成功但配置连错库。比如统一为：
-
-```text
-digital_ordering_system
-```
-
-然后同步修改后端 `application-dev.yml` 的 JDBC 地址。
+使用 `scripts/docker-up.sh` 初始化空数据卷时会装入基础表和库里卤炸串菜单。手动初始化时，请在专用空库依次执行基础 SQL 和 `db/upgrade/20261126-kuri-window-mode.sql`，并将后端 JDBC 地址指向该库。
 
 ### 2. 后端配置
 
@@ -788,7 +775,7 @@ http://localhost:9527
 
 1. 打开微信开发者工具
 2. 导入 `diancan-miniapp`
-3. 如需真机联调，修改 `config/env.js` 中的 `REAL_DEVICE_API_HOST`
+3. 如需开发版真机联调，使用 `diancan.localPreviewApiHost` 设置可访问的调试地址
 4. 编译运行
 
 ## 开发环境访问地址
@@ -932,8 +919,8 @@ README 不提供演示地址说明，因为当前仓库中没有现成的在线�
 
 优先检查：
 
-- 微信开发者工具是否连到了 `127.0.0.1:8080`
-- 真机调试时 `REAL_DEVICE_API_HOST` 是否改成了你电脑局域网 IP
+- 微信开发者工具是否连到了 `127.0.0.1:18942`
+- 真机调试时 `diancan.localPreviewApiHost` 是否设置为可访问的局域网地址
 - 手机和电脑是否在同一网络
 
 ### 5. 与支付、手机号登录相关的功能跑不通
