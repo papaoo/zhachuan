@@ -120,7 +120,7 @@
                 </view>
                 <view class="dish-price-row">
                   <view class="dish-price">¥{{item.price}}</view>
-                  <text class="dish-unit">/份起</text>
+                  <text class="dish-unit">/{{item.unitLabel || '份'}}</text>
                 </view>
               </view>
               <button
